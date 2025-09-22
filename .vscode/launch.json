@@ -2,7 +2,20 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run Extension",
+            "name": "Run Extension (Auto-open Project)",
+            "type": "extensionHost",
+            "request": "launch",
+            "args": [
+                "--extensionDevelopmentPath=${workspaceFolder}",
+                "/workspaces/cursor-change-tracker"
+            ],
+            "outFiles": [
+                "${workspaceFolder}/out/**/*.js"
+            ],
+            "preLaunchTask": "npm: compile"
+        },
+        {
+            "name": "Run Extension (Empty Window)",
             "type": "extensionHost",
             "request": "launch",
             "args": [
@@ -11,7 +24,7 @@
             "outFiles": [
                 "${workspaceFolder}/out/**/*.js"
             ],
-            "preLaunchTask": "${workspaceFolder}/compile"
+            "preLaunchTask": "npm: compile"
         },
         {
             "name": "Extension Tests",
@@ -24,7 +37,7 @@
             "outFiles": [
                 "${workspaceFolder}/out/test/**/*.js"
             ],
-            "preLaunchTask": "${workspaceFolder}/compile"
+            "preLaunchTask": "npm: compile"
         }
     ]
 }

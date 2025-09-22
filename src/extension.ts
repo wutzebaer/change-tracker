@@ -52,13 +52,13 @@ class ChangeTracker {
     constructor(private context: vscode.ExtensionContext) {
         this.workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         this.gitExtension = vscode.extensions.getExtension('vscode.git');
-        
+
         // Create status bar item
         this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
         this.statusBarItem.command = 'cursorChangeTracker.viewLog';
         this.updateStatusBar();
         this.statusBarItem.show();
-        
+
         // Register for disposal
         this.context.subscriptions.push(this.statusBarItem);
     }
@@ -166,7 +166,7 @@ class ChangeTracker {
 
             // Log the activity
             await this.logActivity(summary);
-            
+
             // Update status bar to show recent activity
             this.updateStatusBar(true);
 
@@ -330,7 +330,7 @@ class ChangeTracker {
                 this.statusBarItem.text = `$(git-commit) Change Tracked`;
                 this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
                 this.statusBarItem.tooltip = `Cursor Change Tracker: Activity logged! Click to view log. Next check in ${interval} min.`;
-                
+
                 // Reset the status after a few seconds
                 setTimeout(() => {
                     if (this.enabled) {
