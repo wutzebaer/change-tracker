@@ -5,10 +5,12 @@ An automatic change tracking extension for Cursor IDE that logs your development
 ## Features
 
 - Automatically tracks file changes every 5 minutes
-- Uses git diff to generate meaningful commit-like messages
+- Uses VS Code's native git integration for accurate change detection
+- Generates intelligent commit-like messages based on file changes
 - Stores activity log in `.cursor` folder of your project
 - Configurable tracking interval
 - Non-intrusive background operation
+- Zero external dependencies (uses built-in VS Code APIs)
 
 ## Development Setup
 
@@ -53,10 +55,11 @@ The extension can be configured via VS Code settings:
 1. The extension activates when Cursor/VS Code starts
 2. Sets up a timer based on the configured interval
 3. Every interval, it:
-   - Runs `git diff` to check for changes
-   - Generates a summary of modifications
+   - Uses VS Code's git extension API to detect changes
+   - Analyzes working tree and staged changes
+   - Generates intelligent commit-like messages
    - Appends timestamped entry to the activity log
-   - Resets the tracking state
+   - Provides detailed breakdown of file changes
 
 ## License
 

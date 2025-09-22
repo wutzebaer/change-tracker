@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { simpleGit, SimpleGit } from 'simple-git';
 import * as vscode from 'vscode';
 
 let changeTracker: ChangeTracker | undefined;
@@ -35,15 +34,13 @@ export function deactivate() {
 
 class ChangeTracker {
     private timer: NodeJS.Timeout | undefined;
-    private git: SimpleGit | undefined;
+    private gitExtension: vscode.Extension<any> | undefined;
     private workspaceRoot: string | undefined;
     private enabled: boolean = true;
 
     constructor(private context: vscode.ExtensionContext) {
         this.workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (this.workspaceRoot) {
-            this.git = simpleGit(this.workspaceRoot);
-        }
+        this.gitExtension = vscode.extensions.getExtension('vscode.git');
     }
 
     start() {
@@ -98,31 +95,46 @@ class ChangeTracker {
     }
 
     private async trackChanges() {
-        if (!this.git || !this.workspaceRoot || !this.enabled) {
+        if (!this.gitExtension || !this.workspaceRoot || !this.enabled) {
             return;
         }
 
         try {
-            // Check if we're in a git repository
-            const isRepo = await this.git.checkIsRepo();
-            if (!isRepo) {
-                console.log('Cursor Change Tracker: Not a git repository');
+            // Activate the git extension if not already active
+            if (!this.gitExtension.isActive) {
+                await this.gitExtension.activate();
+            }
+
+            const git = this.gitExtension.exports.getAPI(1);
+            if (!git) {
+                console.log('Cursor Change Tracker: Could not access git API');
                 return;
             }
 
-            // Get git status and diff
-            const status = await this.git.status();
-            const diff = await this.git.diff(['--cached', '--name-status']);
-            const workingDiff = await this.git.diff(['--name-status']);
+            // Find the repository for our workspace
+            const workspaceUri = vscode.Uri.file(this.workspaceRoot);
+            const repository = git.repositories.find((repo: any) => 
+                repo.rootUri.fsPath === workspaceUri.fsPath
+            );
 
-            // If there are no changes, skip
-            if (!status.modified.length && !status.created.length && !status.deleted.length &&
-                !diff && !workingDiff) {
+            if (!repository) {
+                console.log('Cursor Change Tracker: No git repository found');
                 return;
             }
 
-            // Generate summary
-            const summary = this.generateSummary(status, diff, workingDiff);
+            // Get the current state
+            const state = repository.state;
+            const hasChanges = 
+                state.workingTreeChanges.length > 0 || 
+                state.indexChanges.length > 0 || 
+                state.mergeChanges.length > 0;
+
+            if (!hasChanges) {
+                return; // No changes to track
+            }
+
+            // Generate summary using VS Code's change information
+            const summary = await this.generateSummaryFromVSCodeGit(repository, state);
 
             // Log the activity
             await this.logActivity(summary);
@@ -132,37 +144,98 @@ class ChangeTracker {
         }
     }
 
-    private generateSummary(status: any, stagedDiff: string, workingDiff: string): string {
+    private async generateSummaryFromVSCodeGit(repository: any, state: any): Promise<string> {
         const timestamp = new Date().toISOString();
-        let summary = `[${timestamp}] Activity Summary:\n`;
+        let summary = `[${timestamp}] Development Activity:\n`;
 
-        // Modified files
-        if (status.modified.length > 0) {
-            summary += `  Modified: ${status.modified.join(', ')}\n`;
+        // Analyze changes and generate commit-like messages
+        const changeTypes = new Map<string, string[]>();
+        
+        // Process working tree changes
+        for (const change of state.workingTreeChanges) {
+            const fileName = path.basename(change.uri.fsPath);
+            const changeType = this.getChangeTypeDescription(change.status);
+            
+            if (!changeTypes.has(changeType)) {
+                changeTypes.set(changeType, []);
+            }
+            changeTypes.get(changeType)!.push(fileName);
         }
 
-        // Created files
-        if (status.created.length > 0) {
-            summary += `  Created: ${status.created.join(', ')}\n`;
+        // Process staged changes
+        for (const change of state.indexChanges) {
+            const fileName = path.basename(change.uri.fsPath);
+            const changeType = `Staged: ${this.getChangeTypeDescription(change.status)}`;
+            
+            if (!changeTypes.has(changeType)) {
+                changeTypes.set(changeType, []);
+            }
+            changeTypes.get(changeType)!.push(fileName);
         }
 
-        // Deleted files
-        if (status.deleted.length > 0) {
-            summary += `  Deleted: ${status.deleted.join(', ')}\n`;
-        }
+        // Generate smart summary based on change patterns
+        if (changeTypes.size === 0) {
+            summary += "  No significant changes detected\n";
+        } else {
+            // Generate commit-like message
+            const commitMessage = this.generateCommitLikeMessage(changeTypes);
+            summary += `  ${commitMessage}\n\n`;
 
-        // Staged changes
-        if (stagedDiff) {
-            summary += `  Staged changes detected\n`;
-        }
-
-        // Working directory changes
-        if (workingDiff) {
-            summary += `  Working directory changes detected\n`;
+            // Add detailed breakdown
+            summary += "  Changes:\n";
+            for (const [changeType, files] of changeTypes) {
+                if (files.length <= 3) {
+                    summary += `    ${changeType}: ${files.join(', ')}\n`;
+                } else {
+                    summary += `    ${changeType}: ${files.slice(0, 3).join(', ')} (+${files.length - 3} more)\n`;
+                }
+            }
         }
 
         summary += '\n';
         return summary;
+    }
+
+    private getChangeTypeDescription(status: number): string {
+        // VS Code git status constants
+        switch (status) {
+            case 0: return 'Untracked';
+            case 1: return 'Added';
+            case 2: return 'Modified';
+            case 3: return 'Deleted';
+            case 4: return 'Renamed';
+            case 5: return 'Copied';
+            case 6: return 'Updated';
+            case 7: return 'Unmerged';
+            default: return 'Changed';
+        }
+    }
+
+    private generateCommitLikeMessage(changeTypes: Map<string, string[]>): string {
+        const totalFiles = Array.from(changeTypes.values()).reduce((sum, files) => sum + files.length, 0);
+        
+        if (totalFiles === 1) {
+            const [changeType, files] = Array.from(changeTypes.entries())[0];
+            return `${changeType.toLowerCase()} ${files[0]}`;
+        }
+
+        // Determine the primary action
+        const actions: string[] = [];
+        for (const [changeType, files] of changeTypes) {
+            if (changeType.includes('Modified') && files.length > 0) {
+                actions.push(`updated ${files.length} file${files.length > 1 ? 's' : ''}`);
+            } else if (changeType.includes('Added') && files.length > 0) {
+                actions.push(`added ${files.length} file${files.length > 1 ? 's' : ''}`);
+            } else if (changeType.includes('Deleted') && files.length > 0) {
+                actions.push(`deleted ${files.length} file${files.length > 1 ? 's' : ''}`);
+            }
+        }
+
+        if (actions.length === 0) {
+            return `Working on ${totalFiles} file${totalFiles > 1 ? 's' : ''}`;
+        }
+
+        return actions.join(', ');
     }
 
     private async logActivity(summary: string) {
