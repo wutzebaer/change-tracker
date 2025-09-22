@@ -25,7 +25,17 @@ export function activate(context: vscode.ExtensionContext) {
         changeTracker?.viewLog();
     });
 
-    context.subscriptions.push(enableCommand, disableCommand, viewLogCommand);
+    const toggleCommand = vscode.commands.registerCommand('cursorChangeTracker.toggle', () => {
+        if (changeTracker?.isEnabled()) {
+            changeTracker.disable();
+            vscode.window.showInformationMessage('Cursor Change Tracker disabled');
+        } else {
+            changeTracker?.enable();
+            vscode.window.showInformationMessage('Cursor Change Tracker enabled');
+        }
+    });
+
+    context.subscriptions.push(enableCommand, disableCommand, viewLogCommand, toggleCommand);
 }
 
 export function deactivate() {
@@ -37,10 +47,20 @@ class ChangeTracker {
     private gitExtension: vscode.Extension<any> | undefined;
     private workspaceRoot: string | undefined;
     private enabled: boolean = true;
+    private statusBarItem: vscode.StatusBarItem;
 
     constructor(private context: vscode.ExtensionContext) {
         this.workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         this.gitExtension = vscode.extensions.getExtension('vscode.git');
+        
+        // Create status bar item
+        this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+        this.statusBarItem.command = 'cursorChangeTracker.viewLog';
+        this.updateStatusBar();
+        this.statusBarItem.show();
+        
+        // Register for disposal
+        this.context.subscriptions.push(this.statusBarItem);
     }
 
     start() {
@@ -55,6 +75,7 @@ class ChangeTracker {
         vscode.workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration('cursorChangeTracker')) {
                 this.updateTimer();
+                this.updateStatusBar();
             }
         });
     }
@@ -64,16 +85,23 @@ class ChangeTracker {
             clearInterval(this.timer);
             this.timer = undefined;
         }
+        this.statusBarItem?.dispose();
     }
 
     enable() {
         this.enabled = true;
         this.updateTimer();
+        this.updateStatusBar();
     }
 
     disable() {
         this.enabled = false;
         this.stop();
+        this.updateStatusBar();
+    }
+
+    isEnabled(): boolean {
+        return this.enabled;
     }
 
     private updateTimer() {
@@ -113,7 +141,7 @@ class ChangeTracker {
 
             // Find the repository for our workspace
             const workspaceUri = vscode.Uri.file(this.workspaceRoot);
-            const repository = git.repositories.find((repo: any) => 
+            const repository = git.repositories.find((repo: any) =>
                 repo.rootUri.fsPath === workspaceUri.fsPath
             );
 
@@ -124,9 +152,9 @@ class ChangeTracker {
 
             // Get the current state
             const state = repository.state;
-            const hasChanges = 
-                state.workingTreeChanges.length > 0 || 
-                state.indexChanges.length > 0 || 
+            const hasChanges =
+                state.workingTreeChanges.length > 0 ||
+                state.indexChanges.length > 0 ||
                 state.mergeChanges.length > 0;
 
             if (!hasChanges) {
@@ -138,6 +166,9 @@ class ChangeTracker {
 
             // Log the activity
             await this.logActivity(summary);
+            
+            // Update status bar to show recent activity
+            this.updateStatusBar(true);
 
         } catch (error) {
             console.error('Cursor Change Tracker: Error tracking changes:', error);
@@ -150,12 +181,12 @@ class ChangeTracker {
 
         // Analyze changes and generate commit-like messages
         const changeTypes = new Map<string, string[]>();
-        
+
         // Process working tree changes
         for (const change of state.workingTreeChanges) {
             const fileName = path.basename(change.uri.fsPath);
             const changeType = this.getChangeTypeDescription(change.status);
-            
+
             if (!changeTypes.has(changeType)) {
                 changeTypes.set(changeType, []);
             }
@@ -166,7 +197,7 @@ class ChangeTracker {
         for (const change of state.indexChanges) {
             const fileName = path.basename(change.uri.fsPath);
             const changeType = `Staged: ${this.getChangeTypeDescription(change.status)}`;
-            
+
             if (!changeTypes.has(changeType)) {
                 changeTypes.set(changeType, []);
             }
@@ -213,7 +244,7 @@ class ChangeTracker {
 
     private generateCommitLikeMessage(changeTypes: Map<string, string[]>): string {
         const totalFiles = Array.from(changeTypes.values()).reduce((sum, files) => sum + files.length, 0);
-        
+
         if (totalFiles === 1) {
             const [changeType, files] = Array.from(changeTypes.entries())[0];
             return `${changeType.toLowerCase()} ${files[0]}`;
@@ -283,6 +314,40 @@ class ChangeTracker {
             }
         } catch (error) {
             vscode.window.showErrorMessage(`Error opening log file: ${error}`);
+        }
+    }
+
+    private updateStatusBar(hasRecentActivity: boolean = false) {
+        if (!this.statusBarItem) {
+            return;
+        }
+
+        const config = vscode.workspace.getConfiguration('cursorChangeTracker');
+        const interval = config.get<number>('interval', 5);
+
+        if (this.enabled) {
+            if (hasRecentActivity) {
+                this.statusBarItem.text = `$(git-commit) Change Tracked`;
+                this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.prominentBackground');
+                this.statusBarItem.tooltip = `Cursor Change Tracker: Activity logged! Click to view log. Next check in ${interval} min.`;
+                
+                // Reset the status after a few seconds
+                setTimeout(() => {
+                    if (this.enabled) {
+                        this.statusBarItem.text = `$(eye) Tracking (${interval}m)`;
+                        this.statusBarItem.backgroundColor = undefined;
+                        this.statusBarItem.tooltip = 'Cursor Change Tracker: Active - Click to view activity log';
+                    }
+                }, 3000);
+            } else {
+                this.statusBarItem.text = `$(eye) Tracking (${interval}m)`;
+                this.statusBarItem.backgroundColor = undefined;
+                this.statusBarItem.tooltip = 'Cursor Change Tracker: Active - Click to view activity log';
+            }
+        } else {
+            this.statusBarItem.text = `$(eye-closed) Tracking Off`;
+            this.statusBarItem.backgroundColor = undefined;
+            this.statusBarItem.tooltip = 'Cursor Change Tracker: Disabled - Click to view activity log';
         }
     }
 }

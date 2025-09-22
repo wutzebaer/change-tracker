@@ -58,7 +58,14 @@
       {
         "command": "cursorChangeTracker.viewLog",
         "title": "View Activity Log",
-        "category": "Cursor Change Tracker"
+        "category": "Cursor Change Tracker",
+        "icon": "$(file-text)"
+      },
+      {
+        "command": "cursorChangeTracker.toggle",
+        "title": "Toggle Change Tracking",
+        "category": "Cursor Change Tracker",
+        "icon": "$(eye)"
       }
     ]
   },
