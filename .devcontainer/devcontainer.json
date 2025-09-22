@@ -1,0 +1,25 @@
+{
+  "name": "Cursor Change Tracker Development",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.vscode-typescript-next",
+        "esbenp.prettier-vscode",
+        "ms-vscode.vscode-eslint",
+        "ms-vscode.extension-test-runner",
+        "ms-vscode.vscode-api-tests"
+      ],
+      "settings": {
+        "typescript.preferences.includePackageJsonAutoImports": "on",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+          "source.fixAll.eslint": true
+        }
+      }
+    }
+  },
+  "postCreateCommand": "npm install && npm install -g @vscode/vsce yo generator-code",
+  "remoteUser": "node",
+  "workspaceFolder": "/workspaces/cursor-change-tracker"
+}

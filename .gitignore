@@ -1,0 +1,15 @@
+out
+dist
+node_modules
+*.vsix
+.vscode-test
+.vscode-test/**
+**/.DS_Store
+.nyc_output
+coverage
+*.log
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
