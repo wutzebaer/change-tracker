@@ -3,10 +3,10 @@
   "displayName": "Cursor Change Tracker",
   "description": "An automatic change tracking extension for Cursor IDE that logs your development activity every 5 minutes (configurable).",
   "version": "0.0.1",
-  "publisher": "your-publisher-name",
+  "publisher": "wutzebaer",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/change-tracker.git"
+    "url": "https://github.com/wutzebaer/change-tracker.git"
   },
   "engines": {
     "vscode": "^1.95.0"
