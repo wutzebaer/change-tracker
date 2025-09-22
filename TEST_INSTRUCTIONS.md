@@ -5,6 +5,7 @@
 1. **Launch Extension**:
 
    - Press `F5` in VS Code to open Extension Development Host
+   - Choose "Run Extension (Auto-open Local Project)" for automatic folder opening
    - Look for the status bar button: 👁️ `Tracking (5m)`
 
 2. **Test in a Git Repository**:
